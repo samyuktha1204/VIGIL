@@ -1,0 +1,13 @@
+# Local databases
+backend/vigil.db
+*.sqlite3
+*.db
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Secrets
+.env
