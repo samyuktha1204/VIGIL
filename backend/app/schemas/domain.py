@@ -51,12 +51,12 @@ class Conversation(BaseModel):
 
     turns: list[ConversationTurn] = Field(
         min_length=1,
-        max_length=500
+        max_length=500,
     )
 
     actions: list[ActionEvent] = Field(
         default_factory=list,
-        max_length=100
+        max_length=100,
     )
 
 
@@ -68,6 +68,7 @@ class Policy(BaseModel):
 
     name: str = Field(min_length=1, max_length=150)
     category: str = Field(min_length=1, max_length=80)
+    semantic_guidance: str = Field(default="", max_length=2000)
 
     rule_type: RuleType
     severity: Severity
@@ -76,25 +77,25 @@ class Policy(BaseModel):
 
     prohibited_phrases: list[str] = Field(
         default_factory=list,
-        max_length=50
+        max_length=50,
     )
 
     trigger_terms: list[str] = Field(
         default_factory=list,
-        max_length=50
+        max_length=50,
     )
 
     accepted_disclosure_phrases: list[str] = Field(
         default_factory=list,
-        max_length=20
+        max_length=20,
     )
 
     applies_to: list[Speaker] = Field(
-        default_factory=lambda: [Speaker.ASSISTANT]
+        default_factory=lambda: [Speaker.ASSISTANT],
     )
 
     trigger_speakers: list[Speaker] = Field(
-        default_factory=lambda: [Speaker.USER]
+        default_factory=lambda: [Speaker.USER],
     )
 
     @model_validator(mode="after")
@@ -164,6 +165,12 @@ class Violation(BaseModel):
 
     message: str
 
+    confidence: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+    )
+
     evidence: list[Evidence]
 
 
@@ -181,4 +188,8 @@ class EvaluationResult(BaseModel):
     violations: list[Violation]
 
     invariants: list[InvariantResult]
+
     evaluation_id: str | None = None
+
+    semantic_status: Literal["disabled", "completed"] = "disabled"
+    semantic_provider: str | None = None

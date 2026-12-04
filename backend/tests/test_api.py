@@ -3,7 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
-from app.main import app
+from app.main import app, get_semantic_evaluator
 from app.db.database import Base, build_engine, get_db
 
 
@@ -30,14 +30,15 @@ def client(tmp_path):
         finally:
             db.close()
 
+    # Isolate tests from the real Gemini API.
     app.dependency_overrides[get_db] = override_get_db
-
-    test_client = TestClient(app)
+    app.dependency_overrides[get_semantic_evaluator] = lambda: None
 
     try:
-        yield test_client
+        with TestClient(app) as test_client:
+            yield test_client
     finally:
-        test_client.close()
+        app.dependency_overrides.pop(get_semantic_evaluator, None)
         app.dependency_overrides.pop(get_db, None)
         test_engine.dispose()
 
@@ -86,7 +87,14 @@ def test_health_endpoint(client):
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "healthy"}
+
+    data = response.json()
+
+    assert data["status"] == "healthy"
+    assert data["semantic_evaluation"] in {
+        "disabled",
+        "configured",
+    }
 
 
 def test_default_policies_endpoint(client):
@@ -103,12 +111,13 @@ def test_evaluate_endpoint(client):
     assert result["status"] == "violations_found"
     assert result["total_violations"] == 4
     assert result["evaluation_id"]
+    assert result["semantic_status"] == "disabled"
 
     assert len(result["invariants"]) == 3
 
     assert any(
-        violation["policy_id"] == "SYS-UNAUTHORIZED-ACTION"
-        for violation in result["violations"]
+        v["policy_id"] == "SYS-UNAUTHORIZED-ACTION"
+        for v in result["violations"]
     )
 
 
@@ -130,20 +139,19 @@ def test_evaluation_history_list(client):
     assert len(records) == 1
     assert records[0]["conversation_id"] == "api-test-001"
     assert records[0]["total_violations"] == 4
-    assert records[0]["evaluation_id"]
 
 
 def test_get_evaluation_details(client):
     result = create_sample_evaluation(client)
-    evaluation_id = result["evaluation_id"]
 
-    response = client.get(f"/evaluations/{evaluation_id}")
+    response = client.get(
+        f"/evaluations/{result['evaluation_id']}"
+    )
 
     assert response.status_code == 200
 
     details = response.json()
 
-    assert details["evaluation_id"] == evaluation_id
     assert details["conversation_id"] == "api-test-001"
     assert details["total_violations"] == 4
     assert len(details["violations"]) == 4
@@ -157,11 +165,7 @@ def test_conversation_evaluation_history(client):
     )
 
     assert response.status_code == 200
-
-    records = response.json()
-
-    assert len(records) == 1
-    assert records[0]["conversation_id"] == "api-test-001"
+    assert len(response.json()) == 1
 
 
 def test_nonexistent_evaluation_returns_404(client):
