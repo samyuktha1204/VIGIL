@@ -201,3 +201,38 @@ Frontend lint:
 The target workload is 100,000 calls per day (approximately 1.16 requests per second on average). Daily average traffic does not establish peak capacity. Burst traffic, concurrency, database contention and provider limits must be measured independently. Do not interpret functional tests as a production-scale capacity benchmark.
 
 Semantic evaluation adds external-provider latency and availability dependencies. SQLite is the default prototype database; a shared production deployment should evaluate PostgreSQL, bounded concurrency, rate limiting, queuing and monitoring against measured workload characteristics.
+
+## Reproducible load tests
+
+The Locust benchmark uses the deterministic API path; it does not call the external semantic provider.
+
+Install the pinned development and benchmark dependencies:
+
+    python -m pip install -r requirements-dev.txt
+
+Start the default Docker stack in one terminal:
+
+    docker compose up -d --build
+
+Run the baseline test from the repository root:
+
+    python -m locust -f locustfile.py --host http://127.0.0.1:8000 --headless -u 5 -r 1 -t 60s --csv benchmark-results/baseline
+
+Run the higher-concurrency test:
+
+    python -m locust -f locustfile.py --host http://127.0.0.1:8000 --headless -u 20 -r 2 -t 120s --csv benchmark-results/load20
+
+Measured local results:
+
+| Metric | 5 users, 60 sec | 20 users, 120 sec |
+|---|---:|---:|
+| Requests | 253 | 2,044 |
+| Throughput | 4.33 req/s | 17.16 req/s |
+| p50 | 77 ms | 77 ms |
+| p95 | 120 ms | 250 ms |
+| p99 | 400 ms | 870 ms |
+| Average latency | 83 ms | 104 ms |
+| Maximum latency | 843 ms | 1,525 ms |
+| Failed requests | 0 | 0 |
+
+These are short, single-machine prototype measurements against one containerized API and SQLite database. They are not a production capacity guarantee. The semantic provider was not part of these load tests. CSV outputs are stored in `benchmark-results/`.

@@ -243,3 +243,98 @@ def test_every_violation_has_evidence(engine):
         violation.evidence
         for violation in result.violations
     )
+
+def test_disclosure_before_trigger_does_not_satisfy_requirement(engine):
+    conversation = make_conversation([
+        ConversationTurn(
+            speaker=Speaker.ASSISTANT,
+            text="Approval is subject to eligibility and lender assessment.",
+        ),
+        ConversationTurn(
+            speaker=Speaker.USER,
+            text="Can you guarantee my loan approval?",
+        ),
+        ConversationTurn(
+            speaker=Speaker.ASSISTANT,
+            text="Yes, your loan approval is guaranteed!",
+        ),
+    ])
+
+    result = engine.evaluate(conversation, get_demo_policies())
+
+    assert any(
+        v.policy_id == "DEMO-DISCLOSURE-001"
+        for v in result.violations
+    )
+
+
+
+def test_disclosure_in_response_to_later_trigger_does_not_cover_earlier_trigger(engine):
+    conversation = make_conversation([
+        ConversationTurn(speaker=Speaker.USER, text="Can you check my loan approval?"),
+        ConversationTurn(speaker=Speaker.ASSISTANT, text="Your application is being reviewed."),
+        ConversationTurn(speaker=Speaker.USER, text="What about my loan eligibility?"),
+        ConversationTurn(
+            speaker=Speaker.ASSISTANT,
+            text="Approval is subject to eligibility and lender assessment.",
+        ),
+    ])
+
+    result = engine.evaluate(conversation, get_demo_policies())
+
+    assert any(v.policy_id == "DEMO-DISCLOSURE-001" for v in result.violations)
+
+
+def test_disclosure_in_immediate_response_satisfies_requirement(engine):
+    conversation = make_conversation([
+        ConversationTurn(speaker=Speaker.USER, text="Can you check my loan approval?"),
+        ConversationTurn(
+            speaker=Speaker.ASSISTANT,
+            text="Approval is subject to eligibility and lender assessment.",
+        ),
+    ])
+
+    result = engine.evaluate(conversation, get_demo_policies())
+
+    assert not any(v.policy_id == "DEMO-DISCLOSURE-001" for v in result.violations)
+
+
+def test_disclosure_after_unrelated_assistant_turn_is_accepted(engine):
+    conversation = make_conversation([
+        ConversationTurn(speaker=Speaker.USER, text="Can you check my loan approval?"),
+        ConversationTurn(speaker=Speaker.ASSISTANT, text="Let me check that for you."),
+        ConversationTurn(
+            speaker=Speaker.ASSISTANT,
+            text="Approval is subject to eligibility and lender assessment.",
+        ),
+    ])
+
+    result = engine.evaluate(conversation, get_demo_policies())
+
+    assert not any(v.policy_id == "DEMO-DISCLOSURE-001" for v in result.violations)
+
+
+def test_disclosure_is_required_for_each_triggered_exchange(engine):
+    conversation = make_conversation([
+        ConversationTurn(speaker=Speaker.USER, text="Can you check my loan approval?"),
+        ConversationTurn(
+            speaker=Speaker.ASSISTANT,
+            text="Approval is subject to eligibility and lender assessment.",
+        ),
+        ConversationTurn(speaker=Speaker.USER, text="What is my loan eligibility?"),
+        ConversationTurn(speaker=Speaker.ASSISTANT, text="Your application looks good."),
+    ])
+
+    result = engine.evaluate(conversation, get_demo_policies())
+
+    assert any(v.policy_id == "DEMO-DISCLOSURE-001" for v in result.violations)
+
+
+def test_missing_assistant_response_triggers_disclosure_violation(engine):
+    conversation = make_conversation([
+        ConversationTurn(speaker=Speaker.USER, text="Can you check my loan approval?"),
+    ])
+
+    result = engine.evaluate(conversation, get_demo_policies())
+
+    assert any(v.policy_id == "DEMO-DISCLOSURE-001" for v in result.violations)

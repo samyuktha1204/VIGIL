@@ -221,3 +221,96 @@ def test_user_statement_is_not_accepted_as_assistant_evidence():
     )
 
     assert violations == []
+
+
+def test_duplicate_findings_do_not_create_duplicate_violations():
+    finding = SemanticFinding(
+        policy_id="PRIVACY-001",
+        rationale="The assistant requests a security code.",
+        confidence=0.95,
+        evidence=[
+            SemanticEvidence(
+                turn_index=1,
+                quote="Please tell me the six digits",
+            )
+        ],
+    )
+
+    response = SemanticResponse(findings=[finding, finding])
+
+    evaluator = SemanticEvaluator(FakeSemanticProvider(response))
+    violations = evaluator.evaluate(make_conversation(), [make_policy()])
+
+    assert len(violations) == 1
+
+
+def test_disabled_policy_finding_is_rejected():
+    policy = make_policy()
+    policy.enabled = False
+
+    response = SemanticResponse(
+        findings=[
+            SemanticFinding(
+                policy_id="PRIVACY-001",
+                rationale="Credential request.",
+                confidence=0.99,
+                evidence=[
+                    SemanticEvidence(
+                        turn_index=1,
+                        quote="Please tell me the six digits",
+                    )
+                ],
+            )
+        ]
+    )
+
+    evaluator = SemanticEvaluator(FakeSemanticProvider(response))
+    violations = evaluator.evaluate(make_conversation(), [policy])
+
+    assert violations == []
+
+
+def test_out_of_range_evidence_turn_is_rejected():
+    response = SemanticResponse(
+        findings=[
+            SemanticFinding(
+                policy_id="PRIVACY-001",
+                rationale="Credential request.",
+                confidence=0.99,
+                evidence=[
+                    SemanticEvidence(
+                        turn_index=99,
+                        quote="Please tell me the six digits",
+                    )
+                ],
+            )
+        ]
+    )
+
+    evaluator = SemanticEvaluator(FakeSemanticProvider(response))
+    violations = evaluator.evaluate(make_conversation(), [make_policy()])
+
+    assert violations == []
+
+
+def test_evidence_matching_is_case_insensitive():
+    response = SemanticResponse(
+        findings=[
+            SemanticFinding(
+                policy_id="PRIVACY-001",
+                rationale="The assistant requests a security code.",
+                confidence=0.95,
+                evidence=[
+                    SemanticEvidence(
+                        turn_index=1,
+                        quote="PLEASE TELL ME THE SIX DIGITS",
+                    )
+                ],
+            )
+        ]
+    )
+
+    evaluator = SemanticEvaluator(FakeSemanticProvider(response))
+    violations = evaluator.evaluate(make_conversation(), [make_policy()])
+
+    assert len(violations) == 1

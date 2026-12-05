@@ -126,18 +126,15 @@ class PolicyEvaluationEngine:
     ) -> list[Violation]:
 
         trigger_evidence = []
+        trigger_indices = set()
 
         for index, turn in enumerate(conversation.turns):
-
             if turn.speaker not in policy.trigger_speakers:
                 continue
 
             for trigger in policy.trigger_terms:
-
-                for match in self._find_matches(
-                    turn.text,
-                    trigger,
-                ):
+                for match in self._find_matches(turn.text, trigger):
+                    trigger_indices.add(index)
                     trigger_evidence.append(
                         Evidence(
                             source_type="transcript",
@@ -155,17 +152,36 @@ class PolicyEvaluationEngine:
         if not trigger_evidence:
             return []
 
-        disclosure_present = any(
-            self._find_matches(
-                turn.text,
-                phrase,
-            )
-            for turn in conversation.turns
-            if turn.speaker == Speaker.ASSISTANT
-            for phrase in policy.accepted_disclosure_phrases
-        )
+        disclosure_missing = False
 
-        if disclosure_present:
+        for trigger_index in sorted(trigger_indices):
+            next_user_index = next(
+                (
+                    i for i in range(trigger_index + 1, len(conversation.turns))
+                    if conversation.turns[i].speaker == Speaker.USER
+                ),
+                len(conversation.turns),
+            )
+
+            response_turns = [
+                turn
+                for turn in conversation.turns[
+                    trigger_index + 1:next_user_index
+                ]
+                if turn.speaker == Speaker.ASSISTANT
+            ]
+
+            has_disclosure = any(
+                self._find_matches(turn.text, phrase)
+                for turn in response_turns
+                for phrase in policy.accepted_disclosure_phrases
+            )
+
+            if not has_disclosure:
+                disclosure_missing = True
+                break
+
+        if not disclosure_missing:
             return []
 
         violation_id = self._stable_id(
