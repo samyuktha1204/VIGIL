@@ -3,7 +3,7 @@
 **Candidate Name:** Samyuktha R
 **Institution & Roll Identifier:** Madras Institute of Technology, Chennai | 2023503022
 **GitHub Repository:** https://github.com/samyuktha1204/VIGIL
-**Target Commit Hash:** Supplied with the frozen repository revision.
+**Target Commit Hash:** `07f0ff53bbd52b6f5d638b553cdb103a6f815ae7` (frozen implementation snapshot).
 
 ## 1. Problem Definition
 
