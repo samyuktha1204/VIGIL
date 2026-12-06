@@ -1,5 +1,5 @@
 # Local databases
-backend/vigil.db
+vigil.db
 *.sqlite3
 *.db
 

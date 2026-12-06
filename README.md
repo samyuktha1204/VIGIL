@@ -53,22 +53,32 @@ The authorization invariant is enforced by the deterministic engine and cannot b
 
 ## Repository structure
 
-- `backend/app/core/` — default policies
-- `backend/app/db/` — SQLAlchemy models and database configuration
-- `backend/app/schemas/` — validated domain schemas
-- `backend/app/services/` — policy engine, semantic evaluator and persistence
-- `backend/tests/` — automated test suite
-- `frontend/` — React and Vite user interface
-- `backend/scripts/` — container smoke test
+    VIGIL/
+    ├── README.md
+    ├── SUBMISSION.md
+    ├── Dockerfile
+    ├── requirements.txt
+    ├── requirements-dev.txt
+    ├── pytest.ini
+    ├── src/app/       - Modular backend application
+    ├── tests/         - Automated test suite
+    ├── scripts/       - Container smoke test
+    ├── frontend/      - React/Vite dashboard
+    ├── benchmark-results/
+    ├── locustfile.py
+    ├── locustfile_10x.py
+    ├── docker-compose.yml
+    └── docker-compose.semantic.yml
 
+The backend is modularised under src/app/. Automated tests are in the root tests/ directory, and the container smoke test is in scripts/.
 ## Configuration
 
 Copy `.env.example` to `.env` in the repository root and configure the semantic provider:
 
     SEMANTIC_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
     SEMANTIC_API_KEY=your_api_key
-    SEMANTIC_MODEL=your_primary_model
-    SEMANTIC_FALLBACK_MODEL=your_fallback_model
+    SEMANTIC_MODEL=gemini-3.8-flash
+    SEMANTIC_FALLBACK_MODEL=gemini-3.5-flash-lite
 
 Semantic evaluation is optional. Without complete provider configuration, deterministic evaluation remains available.
 
@@ -119,12 +129,11 @@ macOS/Linux:
 
 Install pinned dependencies:
 
-    python -m pip install -r backend/requirements.txt
+    python -m pip install -r requirements.txt
 
 Start from the repository root:
 
-    cd backend
-    python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+    python -m uvicorn app.main:app --app-dir src --reload --host 127.0.0.1 --port 8000
 
 ### Frontend
 
@@ -174,7 +183,7 @@ The frontend API URL is configured in `frontend/.env`.
 
 ## Persistence
 
-The default SQLite database is `backend/vigil.db`. `DATABASE_URL` can select another SQLAlchemy-supported database. Related evaluation records are committed transactionally or rolled back on failure.
+The default SQLite database is `vigil.db`. `DATABASE_URL` can select another SQLAlchemy-supported database. Related evaluation records are committed transactionally or rolled back on failure.
 
 ## Tests and build
 

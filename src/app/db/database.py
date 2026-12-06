@@ -39,8 +39,8 @@ def build_engine(database_url: str):
     return db_engine
 
 
-BACKEND_DIR = Path(__file__).resolve().parents[2]
-DEFAULT_DB_PATH = BACKEND_DIR / "vigil.db"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_DB_PATH = PROJECT_ROOT / "vigil.db"
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
