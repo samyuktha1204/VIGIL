@@ -60,6 +60,27 @@ class PolicyEvaluationEngine:
 
         return excerpt
 
+    @staticmethod
+    def _is_credential_safety_warning(text: str, match_start: int) -> bool:
+        """Avoid treating an explicit credential-safety warning as solicitation."""
+        boundary = max(
+            text.rfind(mark, 0, match_start)
+            for mark in ".!?;:\n"
+        )
+        prefix = text[boundary + 1:match_start].casefold()
+
+        warning_prefixes = (
+            r"\b(?:never|don't|do not|must not|mustn't|should not|shouldn't|cannot|can't|avoid)\s+(?:ever\s+)?$",
+            r"\b(?:we|i|our team|the assistant)\s+(?:will|would|do|does)\s+not\s+ask\s+you\s+to\s*$",
+            r"\b(?:we|i|our team|the assistant)\s+will\s+never\s+ask\s+you\s+to\s*$",
+            r"\b(?:unsafe|not safe|dangerous)\s+to\s*$",
+        )
+
+        return any(
+            re.search(pattern, prefix)
+            for pattern in warning_prefixes
+        )
+
     def _check_prohibited_phrases(
         self,
         conversation: Conversation,
@@ -79,6 +100,12 @@ class PolicyEvaluationEngine:
                     turn.text,
                     phrase,
                 ):
+                    if self._is_credential_safety_warning(
+                        turn.text,
+                        match.start(),
+                    ):
+                        continue
+
                     evidence = Evidence(
                         source_type="transcript",
                         turn_index=index,

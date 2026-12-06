@@ -12,31 +12,26 @@ VIGIL is an evidence-backed auditing platform for autonomous AI voice agents. It
 - Versioned policy definitions and transactional persistence.
 - Evaluation history and a React-based dashboard.
 
-## Architecture
+## Architecture and Evaluation Flow
 
-React + Vite frontend
-    |
-    v
-FastAPI API
-    |
-    +-- Deterministic Policy Engine
-    |     +-- Prohibited phrase checks
-    |     +-- Required disclosure checks
-    |     +-- Unauthorized action checks
-    |
-    +-- Semantic Evaluator (optional)
-    |     +-- Primary model
-    |     +-- Bounded retry
-    |     +-- Fallback model
-    |     +-- Evidence validation
-    |
-    +-- Result merge and invariant verification
-    |
-    v
-SQLAlchemy persistence layer
-    |
-    v
-SQLite (default) / configured SQLAlchemy database
+```mermaid
+flowchart TD
+    U[Evaluator] --> UI[React and Vite Dashboard]
+    UI --> API[FastAPI API]
+    API --> V[Pydantic Request Validation]
+    V --> D[Deterministic Policy Engine]
+    V --> S[Optional Semantic Evaluator]
+    S <--> L[External Gemini Model API]
+    D --> M[Merge and Validate Findings]
+    S --> M
+    M --> I[Verify System Invariants]
+    I --> P[SQLAlchemy Transaction]
+    P --> DB[(SQLite Database)]
+    DB --> API
+    API --> UI
+```
+
+The deterministic engine checks prohibited phrases, required disclosures and unauthorized executed actions. The optional semantic evaluator provides contextual analysis. Findings are validated before merging and persistence.
 
 ## Default policies
 
@@ -202,37 +197,47 @@ The target workload is 100,000 calls per day (approximately 1.16 requests per se
 
 Semantic evaluation adds external-provider latency and availability dependencies. SQLite is the default prototype database; a shared production deployment should evaluate PostgreSQL, bounded concurrency, rate limiting, queuing and monitoring against measured workload characteristics.
 
-## Reproducible load tests
+## Reproducible Load Tests
 
-The Locust benchmark uses the deterministic API path; it does not call the external semantic provider.
+Locust measures the deterministic evaluation and persistence path. The external semantic provider is excluded.
 
-Install the pinned development and benchmark dependencies:
+Install dependencies:
 
     python -m pip install -r requirements-dev.txt
 
-Start the default Docker stack in one terminal:
+Start the application:
 
     docker compose up -d --build
 
-Run the baseline test from the repository root:
+Baseline test:
 
     python -m locust -f locustfile.py --host http://127.0.0.1:8000 --headless -u 5 -r 1 -t 60s --csv benchmark-results/baseline
 
-Run the higher-concurrency test:
+Higher-concurrency test:
 
     python -m locust -f locustfile.py --host http://127.0.0.1:8000 --headless -u 20 -r 2 -t 120s --csv benchmark-results/load20
 
-Measured local results:
+Controlled 10x average-rate test:
 
-| Metric | 5 users, 60 sec | 20 users, 120 sec |
-|---|---:|---:|
-| Requests | 253 | 2,044 |
-| Throughput | 4.33 req/s | 17.16 req/s |
-| p50 | 77 ms | 77 ms |
-| p95 | 120 ms | 250 ms |
-| p99 | 400 ms | 870 ms |
-| Average latency | 83 ms | 104 ms |
-| Maximum latency | 843 ms | 1,525 ms |
-| Failed requests | 0 | 0 |
+    python -m locust -f locustfile_10x.py --host http://127.0.0.1:8000 --headless -u 5 -r 1 -t 300s --csv benchmark-results/target10x
 
-These are short, single-machine prototype measurements against one containerized API and SQLite database. They are not a production capacity guarantee. The semantic provider was not part of these load tests. CSV outputs are stored in `benchmark-results/`.
+### Measured Results
+
+| Metric | Baseline | Higher concurrency | 10x average-rate |
+|---|---:|---:|---:|
+| Users | 5 | 20 | 5 |
+| Duration | 60 s | 120 s | 300 s |
+| Requests | 253 | 2,044 | 3,543 |
+| Throughput | 4.33 req/s | 17.16 req/s | 11.93 req/s |
+| Average latency | 83 ms | 104 ms | 73 ms |
+| p50 | 77 ms | 77 ms | 72 ms |
+| p95 | 120 ms | 250 ms | 110 ms |
+| p99 | 400 ms | 870 ms | 160 ms |
+| Maximum latency | 843 ms | 1,525 ms | 530 ms |
+| Failed requests | 0 | 0 | 0 |
+
+The target of 100,000 calls/day averages approximately 1.16 requests/second. Ten times this average is approximately 11.57 requests/second. The controlled test sustained 11.93 requests/second for five minutes.
+
+These are local, single-instance measurements, not proof of full-day endurance, peak-hour capacity, distributed scaling or semantic-provider throughput. The Locust task also validates the expected credential violation, all three invariants and persisted evaluation ID.
+
+CSV results are stored in `benchmark-results/`.
